@@ -1,894 +1,241 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>8-BIT 포물선 운동 실험실</title>
-    <style>
-        /* [기본 리셋 및 레트로 폰트 설정] */
-        @import url('https://fonts.googleapis.com/css2?family=DungGeunMo&display=swap');
-        
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-            user-select: none;
-            /* 픽셀 아트 스타일을 위한 안티앨리어싱 제거 */
-            image-rendering: pixelated;
-        }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-width=1.0">
+<title>병렬 BB84 양자암호 시뮬레이션 (슬로우 모션)</title>
+<style>
+  body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f8fafc; padding: 20px; color: #333; }
+  .container { max-width: 1000px; margin: 0 auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+  h2 { text-align: center; color: #2563eb; }
+  
+  .controls { display: flex; gap: 15px; justify-content: center; align-items: center; margin-bottom: 30px; flex-wrap: wrap; background: #eff6ff; padding: 20px; border-radius: 8px; }
+  input[type="text"] { padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 16px; width: 250px; letter-spacing: 2px; }
+  button { padding: 10px 24px; background-color: #2563eb; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 16px; transition: background 0.2s; }
+  button:hover { background-color: #1d4ed8; }
+  button:disabled { background-color: #94a3b8; cursor: not-allowed; }
+  label { font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 5px; font-size: 16px; }
 
-        :root {
-            /* 파스텔톤 8비트 색상 팔레트 */
-            --bg-color: #BAE1FF; /* 파스텔 블루 */
-            --panel-bg: #FFFFBA; /* 파스텔 옐로우 */
-            --accent-pink: #FFB3BA; /* 파스텔 핑크 */
-            --accent-green: #BAFFC9; /* 파스텔 그린 */
-            --border-color: #2D3436; /* 짙은 회색 (픽셀 테두리) */
-            --text-color: #2D3436;
-        }
+  /* 시뮬레이션 무대 (세로로 확장 가능) */
+  .stage-wrapper { position: relative; margin-bottom: 30px; padding-top: 50px; }
+  .node-labels { display: flex; justify-content: space-between; position: absolute; top: 0; width: 100%; font-size: 20px; font-weight: bold; color: #475569; }
+  .node-labels div { width: 120px; text-align: center; }
+  .eve-label { color: #ef4444 !important; transition: opacity 0.3s; }
+  .eve-label.hidden { opacity: 0; }
 
-        body {
-            font-family: 'DungGeunMo', 'Courier New', Courier, monospace;
-            background-color: var(--bg-color);
-            color: var(--text-color);
-            height: 100dvh;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            overflow: hidden;
-            padding: 10px;
-        }
+  .track-container { position: relative; border: 1px solid #e2e8f0; border-radius: 8px; background: #f1f5f9; padding: 20px 0; overflow: hidden; }
+  .track { height: 40px; border-bottom: 1px dashed #cbd5e1; display: flex; align-items: center; position: relative; }
+  .track:last-child { border-bottom: none; }
+  
+  .node-info { position: absolute; width: 120px; text-align: center; font-size: 14px; z-index: 10; font-family: monospace; }
+  .alice-info { left: 0; }
+  .eve-info { left: 50%; transform: translateX(-50%); color: #ef4444; }
+  .bob-info { right: 0; }
 
-        /* [메인 레이아웃: 반응형 Flex 체인] */
-        .app-container {
-            display: flex;
-            width: 100%;
-            height: 100%;
-            max-width: 1200px;
-            gap: 15px;
-            flex-direction: row;
-        }
+  /* 광자 애니메이션 요소 */
+  .photon { position: absolute; font-size: 28px; font-weight: bold; color: #f59e0b; left: 130px; z-index: 20; 
+            /* 속도를 늦추기 위해 transition 시간을 2.5초로 설정 */
+            transition: left 2.5s linear, color 0.5s ease; text-shadow: 1px 1px 2px rgba(0,0,0,0.2); }
 
-        /* [좌측 컨트롤 패널] */
-        .panel-left {
-            width: 32%;
-            min-width: 300px;
-            background-color: var(--panel-bg);
-            border: 4px solid var(--border-color);
-            box-shadow: 8px 8px 0px rgba(45, 52, 54, 0.2);
-            display: flex;
-            flex-direction: column;
-            padding: 15px;
-            overflow-y: auto;
-        }
-
-        .header {
-            text-align: center;
-            margin-bottom: 20px;
-            border-bottom: 4px dashed var(--border-color);
-            padding-bottom: 10px;
-        }
-
-        .header h1 {
-            font-size: 1.5rem;
-            text-transform: uppercase;
-            text-shadow: 2px 2px 0px var(--accent-pink);
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-
-        /* 컨트롤 그룹 (슬라이더) */
-        .control-group {
-            margin-bottom: 15px;
-            background-color: #fff;
-            border: 3px solid var(--border-color);
-            padding: 10px;
-            box-shadow: inset -3px -3px 0px rgba(0,0,0,0.1);
-        }
-
-        .control-label {
-            display: flex;
-            justify-content: space-between;
-            font-weight: bold;
-            margin-bottom: 8px;
-            font-size: 1.1rem;
-        }
-
-        input[type=range] {
-            -webkit-appearance: none;
-            width: 100%;
-            background: transparent;
-        }
-        
-        input[type=range]::-webkit-slider-thumb {
-            -webkit-appearance: none;
-            height: 20px;
-            width: 12px;
-            background: var(--accent-pink);
-            border: 2px solid var(--border-color);
-            cursor: pointer;
-            margin-top: -6px;
-        }
-        
-        input[type=range]::-webkit-slider-runnable-track {
-            width: 100%;
-            height: 8px;
-            background: var(--border-color);
-            border: 1px solid var(--border-color);
-        }
-
-        /* 점수판 (물리량 분석) */
-        .scoreboard {
-            background-color: #000;
-            color: #39ff14; /* 네온 그린 (레트로 콘솔 느낌) */
-            border: 4px solid var(--border-color);
-            padding: 10px;
-            margin-bottom: 15px;
-            font-size: 1rem;
-        }
-        
-        .score-row {
-            display: flex;
-            justify-content: space-between;
-            margin-bottom: 5px;
-        }
-
-        .legend-row {
-            display: flex;
-            justify-content: space-between;
-            margin-top: 10px;
-            border-top: 2px dashed #555;
-            padding-top: 10px;
-            font-size: 0.85rem;
-        }
-
-        /* 실시간 그래프 영역 */
-        .graph-container {
-            flex: 1;
-            background-color: #fff;
-            border: 3px solid var(--border-color);
-            margin-bottom: 15px;
-            position: relative;
-            min-height: 120px;
-            overflow: hidden;
-            box-shadow: inset -3px -3px 0px rgba(0,0,0,0.1);
-        }
-        .graph-title {
-            position: absolute;
-            top: 2px;
-            left: 5px;
-            font-size: 0.8rem;
-            color: #888;
-            z-index: 10;
-        }
-        .graph-dot {
-            position: absolute;
-            width: 3px;
-            height: 3px;
-            background-color: red;
-        }
-
-        /* 버튼 그룹 */
-        .btn-group {
-            display: flex;
-            gap: 10px;
-            margin-top: auto;
-        }
-
-        .btn {
-            flex: 1;
-            padding: 15px 10px;
-            font-family: inherit;
-            font-size: 1.2rem;
-            font-weight: bold;
-            color: var(--text-color);
-            background-color: var(--accent-green);
-            border: 4px solid var(--border-color);
-            box-shadow: 4px 4px 0px var(--border-color);
-            cursor: pointer;
-            transition: all 0.1s;
-        }
-        
-        .btn:active {
-            transform: translate(4px, 4px);
-            box-shadow: 0px 0px 0px var(--border-color);
-        }
-
-        .btn.fire { background-color: var(--accent-pink); }
-        .btn.reset { background-color: #fff; }
-
-        /* [우측 시뮬레이션 패널 (HTML/CSS DOM 렌더링)] */
-        .panel-right {
-            flex: 1;
-            background-color: #fff;
-            border: 4px solid var(--border-color);
-            box-shadow: 8px 8px 0px rgba(45, 52, 54, 0.2);
-            position: relative;
-            overflow: hidden;
-            touch-action: none; /* 드래그 시 스크롤 방지 */
-            cursor: crosshair;
-        }
-
-        /* 구름 배경 장식 (CSS 도형) */
-        .cloud {
-            position: absolute;
-            background: #fff;
-            border: 3px solid var(--border-color);
-            border-radius: 20px;
-            opacity: 0.7;
-        }
-
-        /* 바닥 (지면) */
-        .ground {
-            position: absolute;
-            bottom: 0;
-            left: 0;
-            width: 100%;
-            height: 60px;
-            background-image: repeating-linear-gradient(45deg, var(--accent-green) 25%, transparent 25%, transparent 75%, var(--accent-green) 75%, var(--accent-green)), repeating-linear-gradient(45deg, var(--accent-green) 25%, transparent 25%, transparent 75%, var(--accent-green) 75%, var(--accent-green));
-            background-position: 0 0, 10px 10px;
-            background-size: 20px 20px;
-            background-color: #8effa3;
-            border-top: 4px solid var(--border-color);
-        }
-
-        /* 대포 베이스 */
-        .cannon-base {
-            position: absolute;
-            bottom: 60px;
-            left: 40px;
-            width: 40px;
-            height: 30px;
-            background-color: #555;
-            border: 3px solid var(--border-color);
-            border-radius: 20px 20px 0 0;
-            z-index: 5;
-        }
-
-        /* 대포 포신 */
-        .cannon-barrel {
-            position: absolute;
-            bottom: 70px;
-            left: 60px; /* 발사 원점 X */
-            width: 60px;
-            height: 16px;
-            background-color: #888;
-            border: 3px solid var(--border-color);
-            transform-origin: left center;
-            transform: rotate(-45deg);
-            z-index: 4;
-        }
-
-        /* 조작 가이드 (터치 핸들) */
-        .drag-guide {
-            position: absolute;
-            right: -5px;
-            top: -15px;
-            width: 30px;
-            height: 30px;
-            border: 2px dashed #ff0000;
-            border-radius: 50%;
-            pointer-events: none;
-            animation: pulse 1s infinite;
-        }
-
-        @keyframes pulse {
-            0% { transform: scale(1); opacity: 1; }
-            50% { transform: scale(1.2); opacity: 0.5; }
-            100% { transform: scale(1); opacity: 1; }
-        }
-
-        /* 발사체 (픽셀 공) */
-        .projectile {
-            position: absolute;
-            width: 16px;
-            height: 16px;
-            background-color: #ff0000;
-            border: 3px solid var(--border-color);
-            bottom: 70px; /* 기준점 (중심) 계산 시 margin으로 보정 필요 */
-            left: 60px;
-            margin-left: -8px;
-            margin-bottom: -8px;
-            z-index: 6;
-            display: none; /* 발사 전에만 보임 */
-        }
-
-        /* 속도 벡터 (물체 내부) */
-        .vector {
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            height: 4px;
-            transform-origin: 0 50%; /* 왼쪽 중앙 기준 회전 */
-            z-index: 10;
-            pointer-events: none;
-            display: none; /* 초기엔 숨김 */
-            border: 2px solid var(--border-color);
-            border-right: none;
-        }
-        /* 화살촉 디자인 */
-        .vector::after {
-            content: '';
-            position: absolute;
-            right: -4px;
-            top: -3px;
-            width: 8px;
-            height: 8px;
-            background-color: inherit;
-            border: 2px solid var(--border-color);
-        }
-
-        /* 각 벡터 색상 */
-        .vector.x { background-color: #00bfff; } /* 파랑: X 속도 */
-        .vector.y { background-color: #32cd32; } /* 초록: Y 속도 */
-        .vector.sum { background-color: #ff00ff; z-index: 11; } /* 마젠타: 합 벡터 */
-
-        /* 궤적 점 (DOM 요소) */
-        .trajectory-dot {
-            position: absolute;
-            width: 6px;
-            height: 6px;
-            background-color: var(--border-color);
-            margin-left: -3px;
-            margin-bottom: -3px;
-            z-index: 3;
-        }
-
-        /* 예상 궤적 점 (가이드) */
-        .guide-dot {
-            position: absolute;
-            width: 4px;
-            height: 4px;
-            background-color: rgba(255, 0, 0, 0.4);
-            margin-left: -2px;
-            margin-bottom: -2px;
-            z-index: 2;
-        }
-
-        /* 도착 깃발 */
-        .flag {
-            position: absolute;
-            bottom: 60px;
-            width: 4px;
-            height: 30px;
-            background-color: var(--border-color);
-            z-index: 7;
-            display: none;
-        }
-        .flag::after {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: 4px;
-            width: 20px;
-            height: 15px;
-            background-color: #ff0000;
-            border: 2px solid var(--border-color);
-        }
-
-        /* 토스트 알림 */
-        #toast-container {
-            position: fixed;
-            top: 20px;
-            left: 50%;
-            transform: translateX(-50%);
-            z-index: 1000;
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-            pointer-events: none;
-        }
-
-        .toast {
-            background-color: var(--panel-bg);
-            color: var(--text-color);
-            border: 4px solid var(--border-color);
-            box-shadow: 4px 4px 0px rgba(0,0,0,0.5);
-            padding: 10px 20px;
-            font-size: 1rem;
-            font-weight: bold;
-            animation: slideDownOut 2.5s forwards;
-            text-transform: uppercase;
-        }
-
-        @keyframes slideDownOut {
-            0% { transform: translateY(-30px); opacity: 0; }
-            10% { transform: translateY(0); opacity: 1; }
-            80% { transform: translateY(0); opacity: 1; }
-            100% { transform: translateY(-30px); opacity: 0; }
-        }
-
-        /* 반응형 모바일 모드 */
-        @media (max-width: 768px) {
-            .app-container {
-                flex-direction: column;
-            }
-            .panel-left {
-                width: 100%;
-                height: 45%;
-                min-height: unset;
-                padding: 10px;
-                box-shadow: 4px 4px 0px rgba(45, 52, 54, 0.2);
-            }
-            .panel-right {
-                width: 100%;
-                height: 55%;
-            }
-            .header h1 { font-size: 1.2rem; }
-            .control-group { margin-bottom: 8px; padding: 5px; }
-            .graph-container { min-height: 80px; }
-            .btn { padding: 10px; font-size: 1rem; }
-        }
-    </style>
+  /* 결과 테이블 */
+  table { width: 100%; border-collapse: collapse; margin-top: 10px; text-align: center; font-size: 14px; }
+  th, td { border: 1px solid #e2e8f0; padding: 10px; }
+  th { background-color: #f8fafc; }
+  
+  #finalResult { margin-top: 25px; padding: 20px; background: #eff6ff; border-radius: 8px; font-size: 16px; line-height: 1.6; display: none; }
+  .alert { color: #ef4444; font-weight: bold; }
+</style>
 </head>
 <body>
 
-    <div class="app-container">
-        <div class="panel-left">
-            <div class="header">
-                <h1 class="autofit">PROJECTILE 8-BIT</h1>
-            </div>
-
-            <div class="control-group">
-                <div class="control-label">
-                    <span>ANGLE (θ)</span>
-                    <span id="val-angle">45°</span>
-                </div>
-                <input type="range" id="slider-angle" min="0" max="90" value="45" step="1">
-            </div>
-
-            <div class="control-group">
-                <div class="control-label">
-                    <span>SPEED (v0)</span>
-                    <span id="val-speed">20 m/s</span>
-                </div>
-                <input type="range" id="slider-speed" min="5" max="40" value="20" step="1">
-            </div>
-
-            <div class="scoreboard">
-                <div class="score-row">
-                    <span>TIME (T):</span>
-                    <span id="score-time">0.00 s</span>
-                </div>
-                <div class="score-row">
-                    <span>HEIGHT (H):</span>
-                    <span id="score-height">0.00 m</span>
-                </div>
-                <div class="score-row">
-                    <span>DIST (R):</span>
-                    <span id="score-dist">0.00 m</span>
-                </div>
-                
-                <div class="legend-row">
-                    <span style="color: #00bfff;">■ Vx(수평)</span>
-                    <span style="color: #32cd32;">■ Vy(수직)</span>
-                    <span style="color: #ff00ff;">■ V(합력)</span>
-                </div>
-            </div>
-
-            <div class="graph-container" id="graph-area">
-                <div class="graph-title">T - H Graph</div>
-            </div>
-
-            <div class="btn-group">
-                <button class="btn reset" id="btn-reset">RESET</button>
-                <button class="btn fire" id="btn-fire">FIRE!</button>
-            </div>
-        </div>
-
-        <div class="panel-right" id="sim-area">
-            <div class="cloud" style="top: 20%; left: 10%; width: 60px; height: 30px;"></div>
-            <div class="cloud" style="top: 15%; left: 60%; width: 80px; height: 40px;"></div>
-            <div class="cloud" style="top: 30%; left: 80%; width: 50px; height: 25px;"></div>
-            
-            <div id="guide-layer"></div> <div id="trail-layer"></div> <div class="ground"></div>
-            <div class="cannon-base"></div>
-            <div class="cannon-barrel" id="cannon">
-                <div class="drag-guide"></div>
-            </div>
-            
-            <div class="projectile" id="ball">
-                <div id="vec-x" class="vector x"></div>
-                <div id="vec-y" class="vector y"></div>
-                <div id="vec-v" class="vector sum"></div>
-            </div>
-            <div class="flag" id="target-flag"></div>
-        </div>
+<div class="container">
+  <h2>병렬 BB84 양자암호 (Slow Motion)</h2>
+  
+  <div class="controls">
+    <div>
+      <input type="text" id="bitInput" placeholder="비트 입력 (예: 101010)" value="101010">
     </div>
+    <label><input type="checkbox" id="eveToggle"> 🕵️‍♂️ 도청자(Eve) 활성화</label>
+    <button id="startBtn" onclick="runSimulation()">전송 시작</button>
+  </div>
 
-    <div id="toast-container"></div>
+  <div class="stage-wrapper">
+    <div class="node-labels">
+      <div>Alice (송신)</div>
+      <div id="eveLabelTitle" class="eve-label hidden">Eve (도청)</div>
+      <div>Bob (수신)</div>
+    </div>
+    
+    <div class="track-container" id="trackContainer">
+      <!-- 자바스크립트로 트랙과 광자가 세로로 생성됩니다 -->
+    </div>
+  </div>
 
-    <script>
-        /**
-         * [물리 연산 및 시스템 상태 설정]
-         */
-        const G = 9.80665; // 중력 가속도 (m/s^2)
-        const PIXEL_SCALE = 5; // 1미터 = 5픽셀 (수평으로 약 160m 표현 가능)
-        const ORIGIN_X = 60; // 대포 발사구 X 픽셀
-        const ORIGIN_Y = 70; // 대포 발사구 Y 픽셀 (바닥에서 70px)
-        const VECTOR_SCALE = 3.5; // 속도 화살표 시각화 크기 배율
-        
-        let state = {
-            angle: 45,
-            velocity: 20,
-            isAnimating: false,
-            animId: null,
-            startTime: 0,
-            timeScale: 1.5 // 시뮬레이션 배속
-        };
+  <div style="overflow-x: auto; display: none;" id="tableContainer">
+    <table>
+      <thead>
+        <tr>
+          <th>Bit #</th>
+          <th>A 비트</th>
+          <th>A 기저</th>
+          <th>출발 편광</th>
+          <th>E 기저</th>
+          <th>E 비트</th>
+          <th>도착 편광</th>
+          <th>B 기저</th>
+          <th>B 비트</th>
+          <th>결과</th>
+        </tr>
+      </thead>
+      <tbody id="tableBody"></tbody>
+    </table>
+  </div>
+  
+  <div id="finalResult"></div>
+</div>
 
-        // DOM 요소 캐싱
-        const elAngle = document.getElementById('slider-angle');
-        const elSpeed = document.getElementById('slider-speed');
-        const valAngle = document.getElementById('val-angle');
-        const valSpeed = document.getElementById('val-speed');
-        const scoreTime = document.getElementById('score-time');
-        const scoreHeight = document.getElementById('score-height');
-        const scoreDist = document.getElementById('score-dist');
-        const btnFire = document.getElementById('btn-fire');
-        const btnReset = document.getElementById('btn-reset');
-        
-        const simArea = document.getElementById('sim-area');
-        const cannon = document.getElementById('cannon');
-        const ball = document.getElementById('ball');
-        const guideLayer = document.getElementById('guide-layer');
-        const trailLayer = document.getElementById('trail-layer');
-        const graphArea = document.getElementById('graph-area');
-        const flag = document.getElementById('target-flag');
-        
-        const vecX = document.getElementById('vec-x');
-        const vecY = document.getElementById('vec-y');
-        const vecV = document.getElementById('vec-v');
+<script>
+const polTable = { '+0': '→', '+1': '↑', 'x0': '↗', 'x1': '↘' };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-        /**
-         * [Web Audio API - 레트로 8비트 사운드 합성]
-         */
-        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        
-        function playSound(type) {
-            if (audioCtx.state === 'suspended') audioCtx.resume();
-            
-            const osc = audioCtx.createOscillator();
-            const gain = audioCtx.createGain();
-            osc.connect(gain);
-            gain.connect(audioCtx.destination);
-            
-            const now = audioCtx.currentTime;
-            
-            if (type === 'click' || type === 'drag') {
-                osc.type = 'square';
-                osc.frequency.setValueAtTime(440, now);
-                gain.gain.setValueAtTime(0.05, now);
-                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
-                osc.start(now);
-                osc.stop(now + 0.1);
-            } else if (type === 'fire') {
-                osc.type = 'sawtooth';
-                osc.frequency.setValueAtTime(600, now);
-                osc.frequency.exponentialRampToValueAtTime(100, now + 0.3);
-                gain.gain.setValueAtTime(0.1, now);
-                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
-                osc.start(now);
-                osc.stop(now + 0.3);
-            } else if (type === 'success') {
-                osc.type = 'square';
-                osc.frequency.setValueAtTime(523.25, now);
-                osc.frequency.setValueAtTime(659.25, now + 0.1);
-                osc.frequency.setValueAtTime(783.99, now + 0.2);
-                osc.frequency.setValueAtTime(1046.50, now + 0.3);
-                gain.gain.setValueAtTime(0.1, now);
-                gain.gain.linearRampToValueAtTime(0, now + 0.5);
-                osc.start(now);
-                osc.stop(now + 0.5);
-            }
-        }
+function getRandomBasis() { return Math.random() < 0.5 ? '+' : 'x'; }
+function measure(photonBit, photonBasis, measureBasis) {
+  if (photonBasis === measureBasis) return photonBit;
+  return Math.random() < 0.5 ? 0 : 1;
+}
 
-        function showToast(msg) {
-            const container = document.getElementById('toast-container');
-            const t = document.createElement('div');
-            t.className = 'toast';
-            t.innerText = msg;
-            container.appendChild(t);
-            setTimeout(() => { if(t.parentNode) t.remove(); }, 2500);
-        }
+async function runSimulation() {
+  const btn = document.getElementById('startBtn');
+  const input = document.getElementById('bitInput').value.replace(/[^01]/g, '');
+  if (!input) return alert("0과 1로 이루어진 비트를 입력하세요.");
+  if (input.length > 15) return alert("화면 표시를 위해 15비트 이하로 입력해주세요.");
+  
+  btn.disabled = true;
+  const useEve = document.getElementById('eveToggle').checked;
+  const eveTitle = document.getElementById('eveLabelTitle');
+  
+  if (useEve) eveTitle.classList.remove('hidden');
+  else eveTitle.classList.add('hidden');
 
-        function autoFitText() {
-            const elements = document.querySelectorAll('.autofit');
-            elements.forEach(el => {
-                let size = 24;
-                el.style.fontSize = size + 'px';
-                while(el.scrollWidth > el.clientWidth && size > 10) {
-                    size--;
-                    el.style.fontSize = size + 'px';
-                }
-            });
-        }
-        window.addEventListener('resize', autoFitText);
+  const container = document.getElementById('trackContainer');
+  container.innerHTML = '';
+  document.getElementById('tableContainer').style.display = 'none';
+  document.getElementById('tableBody').innerHTML = '';
+  document.getElementById('finalResult').style.display = 'none';
 
-        /**
-         * [물리 수학 모델 및 화면 갱신]
-         */
-        function calculateMetrics() {
-            const rad = state.angle * Math.PI / 180;
-            const v0x = state.velocity * Math.cos(rad);
-            const v0y = state.velocity * Math.sin(rad);
-            
-            const totalTime = (2 * v0y) / G;
-            const maxHeight = (v0y * v0y) / (2 * G);
-            const maxDist = v0x * totalTime;
-            
-            return { v0x, v0y, totalTime, maxHeight, maxDist };
-        }
+  let states = []; // 각 광자의 상태 저장
 
-        function updateUI() {
-            valAngle.innerText = `${state.angle}°`;
-            valSpeed.innerText = `${state.velocity} m/s`;
-            
-            cannon.style.transform = `rotate(${-state.angle}deg)`;
-            
-            const m = calculateMetrics();
-            scoreTime.innerText = `${m.totalTime.toFixed(2)} s`;
-            scoreHeight.innerText = `${m.maxHeight.toFixed(2)} m`;
-            scoreDist.innerText = `${m.maxDist.toFixed(2)} m`;
-            
-            drawGuide();
-        }
+  // 1. 트랙 및 초기 상태(Alice) 세팅
+  for (let i = 0; i < input.length; i++) {
+    const aBit = parseInt(input[i]);
+    const aBasis = getRandomBasis();
+    const symbol = polTable[aBasis + aBit];
+    
+    states.push({
+      bitIndex: i + 1,
+      aBit, aBasis, symbol,
+      currentBit: aBit, currentBasis: aBasis,
+      eBasis: '-', eBit: '-',
+      bBasis: '-', bBit: '-'
+    });
 
-        function drawGuide() {
-            if(state.isAnimating) return;
-            guideLayer.innerHTML = '';
-            
-            const m = calculateMetrics();
-            const steps = 20; 
-            
-            for(let i=1; i<=steps; i++) {
-                const t = (m.totalTime / steps) * i;
-                const x = m.v0x * t;
-                const y = (m.v0y * t) - (0.5 * G * t * t);
-                
-                if (y < 0) break;
-                
-                const dot = document.createElement('div');
-                dot.className = 'guide-dot';
-                dot.style.left = (ORIGIN_X + x * PIXEL_SCALE) + 'px';
-                dot.style.bottom = (ORIGIN_Y + y * PIXEL_SCALE) + 'px';
-                guideLayer.appendChild(dot);
-            }
-        }
+    const track = document.createElement('div');
+    track.className = 'track';
+    
+    track.innerHTML = `
+      <div class="node-info alice-info"><b>${aBit}</b> (${aBasis})</div>
+      <div class="node-info eve-info" id="eveInfo_${i}"></div>
+      <div class="node-info bob-info" id="bobInfo_${i}"></div>
+      <div class="photon" id="photon_${i}">${symbol}</div>
+    `;
+    container.appendChild(track);
+  }
 
-        /**
-         * [애니메이션 루프 및 실시간 그래프 그리기]
-         */
-        function startSimulation() {
-            if (state.isAnimating) return;
-            state.isAnimating = true;
-            state.startTime = performance.now();
-            
-            playSound('fire');
-            showToast('FIRE!');
-            
-            trailLayer.innerHTML = '';
-            const allDots = graphArea.querySelectorAll('.graph-dot');
-            allDots.forEach(d => d.remove());
-            
-            ball.style.display = 'block';
-            flag.style.display = 'none';
-            
-            // 벡터 초기 노출
-            vecX.style.display = 'block';
-            vecV.style.display = 'block';
-            
-            state.metrics = calculateMetrics();
-            state.animId = requestAnimationFrame(frameLoop);
-        }
+  // 출발 전 잠시 대기
+  await sleep(1000);
 
-        function frameLoop(now) {
-            const elapsed = (now - state.startTime) / 1000;
-            const t = elapsed * state.timeScale;
-            const m = state.metrics;
-            
-            // 1. 공 위치 업데이트
-            let x = m.v0x * t;
-            let y = (m.v0y * t) - (0.5 * G * t * t);
-            
-            let isFinished = false;
-            if (y <= 0 && t > 0) {
-                y = 0; 
-                x = m.maxDist; 
-                isFinished = true;
-            }
-            
-            const pxX = ORIGIN_X + (x * PIXEL_SCALE);
-            const pxY = ORIGIN_Y + (y * PIXEL_SCALE);
-            
-            ball.style.left = pxX + 'px';
-            ball.style.bottom = pxY + 'px';
-            
-            // 2. 실시간 벡터 렌더링
-            let vx = m.v0x;
-            let vy = m.v0y - (G * t);
-            
-            // X 속도
-            if (Math.abs(vx) < 0.1) {
-                vecX.style.display = 'none';
-            } else {
-                vecX.style.display = 'block';
-                vecX.style.width = Math.abs(vx * VECTOR_SCALE) + 'px';
-                vecX.style.transform = `translateY(-50%) rotate(${vx < 0 ? 180 : 0}deg)`;
-            }
+  // 2. 광자 이동 (Eve가 있을 때와 없을 때)
+  if (useEve) {
+    // Eve로 느리게 이동 (2.5초)
+    states.forEach((s, i) => {
+      document.getElementById(`photon_${i}`).style.left = 'calc(50% - 15px)';
+    });
+    await sleep(2500); // 애니메이션이 끝날 때까지 대기
 
-            // Y 속도
-            if (Math.abs(vy) < 0.1) {
-                vecY.style.display = 'none';
-            } else {
-                vecY.style.display = 'block';
-                vecY.style.width = Math.abs(vy * VECTOR_SCALE) + 'px';
-                // 위로 가면 -90도, 아래면 +90도
-                vecY.style.transform = `translateY(-50%) rotate(${vy > 0 ? -90 : 90}deg)`;
-            }
+    // Eve가 측정하고 재전송 (도청 과정)
+    states.forEach((s, i) => {
+      s.eBasis = getRandomBasis();
+      s.eBit = measure(s.currentBit, s.currentBasis, s.eBasis);
+      s.currentBit = s.eBit;
+      s.currentBasis = s.eBasis;
+      s.symbol = polTable[s.currentBasis + s.currentBit]; // 편광 붕괴/변화
+      
+      const photonEl = document.getElementById(`photon_${i}`);
+      photonEl.innerText = s.symbol;
+      photonEl.style.color = '#ef4444'; // 도청된 광자는 색상 변경
+      
+      document.getElementById(`eveInfo_${i}`).innerHTML = `<b>${s.eBit}</b> (${s.eBasis})`;
+    });
 
-            // 합(Sum) 속도
-            const vSum = Math.sqrt(vx*vx + vy*vy);
-            if (vSum < 0.1) {
-                vecV.style.display = 'none';
-            } else {
-                vecV.style.display = 'block';
-                const angleV = Math.atan2(vy, vx) * (180 / Math.PI);
-                vecV.style.width = (vSum * VECTOR_SCALE) + 'px';
-                // CSS Rotate는 반시계가 양수이므로 -를 붙여 수학좌표와 매칭
-                vecV.style.transform = `translateY(-50%) rotate(${-angleV}deg)`;
-            }
+    // 사용자가 바뀐 편광을 볼 수 있도록 잠시 멈춤
+    await sleep(1500);
+  }
 
-            // 3. 궤적 남기기
-            if (Math.random() > 0.5 || isFinished) { 
-                const trail = document.createElement('div');
-                trail.className = 'trajectory-dot';
-                trail.style.left = pxX + 'px';
-                trail.style.bottom = pxY + 'px';
-                trailLayer.appendChild(trail);
-            }
-            
-            // 4. 실시간 T-H 그래프 그리기
-            const gWidth = graphArea.clientWidth - 10;
-            const gHeight = graphArea.clientHeight - 20;
-            
-            const graphX = m.totalTime > 0 ? (t / m.totalTime) * gWidth : 0;
-            const graphY = m.maxHeight > 0 ? (y / m.maxHeight) * gHeight : 0;
-            
-            if (graphX <= gWidth + 5) {
-                const gDot = document.createElement('div');
-                gDot.className = 'graph-dot';
-                gDot.style.left = (5 + graphX) + 'px';
-                gDot.style.bottom = (5 + graphY) + 'px';
-                graphArea.appendChild(gDot);
-            }
+  // Bob으로 느리게 이동 (2.5초)
+  states.forEach((s, i) => {
+    document.getElementById(`photon_${i}`).style.left = 'calc(100% - 140px)';
+  });
+  await sleep(2500);
 
-            if (!isFinished) {
-                state.animId = requestAnimationFrame(frameLoop);
-            } else {
-                state.isAnimating = false;
-                playSound('success');
-                showToast('TARGET REACHED!');
-                
-                flag.style.left = pxX + 'px';
-                flag.style.display = 'block';
-                
-                // 도착 후 벡터 화살표 숨김
-                vecX.style.display = 'none';
-                vecY.style.display = 'none';
-                vecV.style.display = 'none';
-            }
-        }
+  // 3. Bob 도착 및 측정
+  let aliceKey = [], bobKey = [], errors = 0;
 
-        function resetSimulation() {
-            if(state.animId) cancelAnimationFrame(state.animId);
-            state.isAnimating = false;
-            
-            state.angle = 45;
-            state.velocity = 20;
-            elAngle.value = 45;
-            elSpeed.value = 20;
-            
-            ball.style.display = 'none';
-            flag.style.display = 'none';
-            trailLayer.innerHTML = '';
-            guideLayer.innerHTML = '';
-            
-            const allDots = graphArea.querySelectorAll('.graph-dot');
-            allDots.forEach(d => d.remove());
-            
-            updateUI();
-            playSound('click');
-            showToast('SYSTEM RESET');
-        }
+  states.forEach((s, i) => {
+    s.bBasis = getRandomBasis();
+    s.bBit = measure(s.currentBit, s.currentBasis, s.bBasis);
+    
+    document.getElementById(`bobInfo_${i}`).innerHTML = `<b>${s.bBit}</b> (${s.bBasis})`;
+    document.getElementById(`photon_${i}`).style.opacity = '0.3'; // 수신 완료 후 흐려짐
+    
+    const isMatch = s.aBasis === s.bBasis;
+    const isError = s.aBit !== s.bBit;
+    const status = isMatch ? (isError ? '❌ 오류' : '✅ 키 채택') : '버림';
+    
+    if (isMatch) {
+      aliceKey.push(s.aBit); bobKey.push(s.bBit);
+      if (isError) errors++;
+    }
 
-        /**
-         * [이벤트 리스너 및 터치/드래그 인터랙션]
-         */
-        [elAngle, elSpeed].forEach(el => {
-            el.addEventListener('input', (e) => {
-                if(state.isAnimating) return;
-                state.angle = parseInt(elAngle.value);
-                state.velocity = parseInt(elSpeed.value);
-                updateUI();
-            });
-            el.addEventListener('change', () => playSound('drag'));
-        });
+    const rowStyle = isMatch && isError ? 'color: red; font-weight:bold;' : '';
+    const initialSymbol = polTable[s.aBasis + s.aBit];
 
-        btnFire.addEventListener('click', startSimulation);
-        btnReset.addEventListener('click', resetSimulation);
+    const tr = `<tr>
+      <td>${s.bitIndex}</td>
+      <td>${s.aBit}</td><td>${s.aBasis}</td><td>${initialSymbol}</td>
+      <td>${s.eBasis}</td><td>${s.eBit}</td>
+      <td style="${useEve ? 'color:#ef4444; font-weight:bold;' : ''}">${s.symbol}</td>
+      <td>${s.bBasis}</td><td>${s.bBit}</td>
+      <td style="${rowStyle}">${status}</td>
+    </tr>`;
+    document.getElementById('tableBody').insertAdjacentHTML('beforeend', tr);
+  });
 
-        let isDragging = false;
-        let lastDragTime = 0;
+  // 4. 결과 출력
+  document.getElementById('tableContainer').style.display = 'block';
+  const resultDiv = document.getElementById('finalResult');
+  const qber = aliceKey.length > 0 ? ((errors / aliceKey.length) * 100).toFixed(1) : 0;
+  
+  resultDiv.style.display = 'block';
+  resultDiv.innerHTML = `
+    <b>🔑 공유된 양자 키 (일치한 기저만 추출)</b><br>
+    Alice의 키: [ ${aliceKey.join(', ')} ]<br>
+    Bob의 키: [ ${bobKey.join(', ')} ]<br><br>
+    <b>📊 QBER (양자 비트 오류율):</b> ${qber}%<br>
+    ${useEve && errors > 0 ? '<span class="alert">🚨 도청자(Eve)의 개입 감지! (QBER > 0%) 통신 폐기.</span>' : (useEve ? '<span style="color: #ea580c;">⚠️ 도청자가 있었으나 우연히 오류가 발생하지 않았습니다. (데이터량이 적어서 발생하는 현상)</span>' : '<span style="color: #16a34a;">✅ 안전하게 키 분배 완료.</span>')}
+  `;
 
-        function getSimCoords(e) {
-            const rect = simArea.getBoundingClientRect();
-            let clientX = e.clientX;
-            let clientY = e.clientY;
-            if(e.touches && e.touches.length > 0) {
-                clientX = e.touches[0].clientX;
-                clientY = e.touches[0].clientY;
-            }
-            
-            const x = clientX - rect.left - ORIGIN_X;
-            const y = rect.bottom - clientY - ORIGIN_Y;
-            
-            return { x, y };
-        }
-
-        function handleDragStart(e) {
-            if(state.isAnimating) return;
-            isDragging = true;
-            document.body.style.cursor = 'grabbing';
-            playSound('click');
-        }
-
-        function handleDragMove(e) {
-            if(!isDragging) return;
-            e.preventDefault(); 
-            
-            const now = performance.now();
-            if (now - lastDragTime > 150) {
-                playSound('drag');
-                lastDragTime = now;
-            }
-
-            const { x, y } = getSimCoords(e);
-            
-            let ang = Math.atan2(y, x) * (180 / Math.PI);
-            if (ang < 0) ang = 0;
-            if (ang > 90) ang = 90;
-            
-            const dist = Math.sqrt(x*x + y*y);
-            let spd = dist / 10;
-            if (spd < 5) spd = 5;
-            if (spd > 40) spd = 40;
-            
-            state.angle = Math.round(ang);
-            state.velocity = Math.round(spd);
-            
-            elAngle.value = state.angle;
-            elSpeed.value = state.velocity;
-            
-            updateUI();
-        }
-
-        function handleDragEnd() {
-            isDragging = false;
-            document.body.style.cursor = 'default';
-        }
-
-        simArea.addEventListener('mousedown', handleDragStart);
-        window.addEventListener('mousemove', handleDragMove);
-        window.addEventListener('mouseup', handleDragEnd);
-        
-        simArea.addEventListener('touchstart', handleDragStart, {passive: false});
-        window.addEventListener('touchmove', handleDragMove, {passive: false});
-        window.addEventListener('touchend', handleDragEnd);
-
-        autoFitText();
-        updateUI();
-    </script>
+  btn.disabled = false;
+}
+</script>
 </body>
 </html>
